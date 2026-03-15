@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>寿司郎排队追踪器</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --red: #e63329;
+      --red-dark: #c0271e;
+      --red-light: #ffeae9;
+      --orange: #f97316;
+      --green: #16a34a;
+      --blue: #2563eb;
+      --gray-50: #f9fafb;
+      --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb;
+      --gray-400: #9ca3af;
+      --gray-500: #6b7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+      --shadow: 0 1px 3px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.06);
+      --shadow-md: 0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -1px rgba(0,0,0,.06);
+      --shadow-lg: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -2px rgba(0,0,0,.05);
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Noto Sans CJK SC', sans-serif;
+      background: var(--gray-50);
+      color: var(--gray-900);
+      min-height: 100vh;
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, var(--red) 0%, var(--red-dark) 100%);
+      color: white;
+      padding: 16px 20px;
+      box-shadow: var(--shadow-md);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-title .logo { font-size: 28px; }
+    .header-title h1 { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; }
+    .header-title p { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+    #last-update {
+      font-size: 12px;
+      opacity: 0.75;
+      text-align: right;
+    }
+
+    /* Main layout */
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Cards */
+    .card {
+      background: white;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--gray-500);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Store selector */
+    .store-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .form-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+      min-width: 180px;
+    }
+    label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--gray-700);
+    }
+    input, select {
+      border: 1.5px solid var(--gray-200);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 14px;
+      color: var(--gray-900);
+      background: white;
+      outline: none;
+      transition: border-color .15s;
+      width: 100%;
+    }
+    input:focus, select:focus { border-color: var(--red); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: all .15s;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: var(--red);
+      color: white;
+    }
+    .btn-primary:hover { background: var(--red-dark); }
+    .btn-secondary {
+      background: var(--gray-100);
+      color: var(--gray-700);
+    }
+    .btn-secondary:hover { background: var(--gray-200); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Mode toggle */
+    .mode-toggle {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mode-btn {
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1.5px solid var(--gray-200);
+      background: white;
+      color: var(--gray-500);
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .mode-btn.active {
+      background: var(--red-light);
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    /* Queue status display */
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+    }
+    .stat-box {
+      background: var(--gray-50);
+      border-radius: 10px;
+      padding: 14px 16px;
+      text-align: center;
+      border: 1.5px solid var(--gray-100);
+      transition: all .2s;
+    }
+    .stat-box.highlight {
+      background: var(--red-light);
+      border-color: #fca5a5;
+    }
+    .stat-value {
+      font-size: 36px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--red);
+    }
+    .stat-value.green { color: var(--green); }
+    .stat-value.orange { color: var(--orange); }
+    .stat-value.blue { color: var(--blue); }
+    .stat-label {
+      font-size: 12px;
+      color: var(--gray-500);
+      margin-top: 5px;
+      font-weight: 500;
+    }
+
+    /* Wait badge */
+    .wait-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 14px;
+    }
+    .wait-badge.low { background: #dcfce7; color: #15803d; }
+    .wait-badge.medium { background: #fef9c3; color: #a16207; }
+    .wait-badge.high { background: #fee2e2; color: #b91c1c; }
+
+    /* Recommendation panel */
+    .rec-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-end;
+    }
+    .rec-result {
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: 10px;
+      border: 1.5px solid var(--gray-200);
+      background: var(--gray-50);
+      display: none;
+    }
+    .rec-result.show { display: block; }
+    .rec-headline {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--red);
+      margin-bottom: 6px;
+    }
+    .rec-detail {
+      font-size: 13px;
+      color: var(--gray-500);
+      line-height: 1.6;
+    }
+    .rec-timeline {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .timeline-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .timeline-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-green { background: var(--green); }
+    .dot-orange { background: var(--orange); }
+    .dot-red { background: var(--red); }
+
+    /* Chart */
+    .chart-container {
+      position: relative;
+      height: 220px;
+    }
+
+    /* Data source info */
+    .data-source-info {
+      font-size: 12px;
+      color: var(--gray-400);
+      padding: 8px 12px;
+      background: var(--gray-100);
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+    .mock-badge {
+      display: inline-block;
+      background: #fef9c3;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      margin-left: 6px;
+    }
+
+    /* History table */
+    .history-list {
+      max-height: 240px;
+      overflow-y: auto;
+      font-size: 13px;
+    }
+    .history-list table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .history-list th {
+      position: sticky;
+      top: 0;
+      background: var(--gray-50);
+      padding: 6px 10px;
+      text-align: left;
+      font-weight: 600;
+      color: var(--gray-500);
+      border-bottom: 1px solid var(--gray-200);
+    }
+    .history-list td {
+      padding: 5px 10px;
+      border-bottom: 1px solid var(--gray-100);
+      color: var(--gray-700);
+    }
+    .history-list tr:hover td { background: var(--gray-50); }
+
+    /* Auto-refresh toggle */
+    .refresh-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .toggle {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: var(--gray-200);
+      border-radius: 11px;
+      cursor: pointer;
+      transition: .2s;
+    }
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: .2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    }
+    .toggle input:checked + .toggle-slider { background: var(--red); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(18px); }
+    .toggle-label { font-size: 13px; color: var(--gray-700); }
+
+    /* Loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2.5px solid rgba(255,255,255,0.4);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hidden { display: none !important; }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .stat-value { font-size: 28px; }
+      .rec-headline { font-size: 17px; }
+    }
+
+    /* Alert */
+    .alert {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-top: 10px;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert-warning { background: #fef9c3; color: #92400e; border: 1px solid #fde68a; }
+    .alert-info { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
+    .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="header-title">
+      <span class="logo">🍣</span>
+      <div>
+        <h1>寿司郎排队追踪器</h1>
+        <p>实时排队 · 历史趋势 · 智能推荐取号时间</p>
+      </div>
+    </div>
+    <div id="last-update">等待刷新...</div>
+  </div>
+</header>
+
+<main>
+
+  <!-- Store Selector -->
+  <div class="card">
+    <div class="card-title">🏪 选择门店</div>
+    <div class="store-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="store-id-input">门店编号 / Store ID</label>
+          <input type="text" id="store-id-input" placeholder="例：102001（六本木店）" value="">
+        </div>
+        <div class="form-group">
+          <label for="store-name-input">门店名称（仅显示用）</label>
+          <input type="text" id="store-name-input" placeholder="例：六本木店">
+        </div>
+      </div>
+
+      <div class="mode-toggle">
+        <span style="font-size:13px;color:var(--gray-500);margin-right:4px;">数据模式：</span>
+        <button class="mode-btn active" id="mode-proxy" onclick="setMode('proxy')">🌐 代理服务器</button>
+        <button class="mode-btn" id="mode-local" onclick="setMode('local')">💾 本地记录</button>
+        <button class="mode-btn" id="mode-demo" onclick="setMode('demo')">🎮 演示模式</button>
+      </div>
+
+      <div class="alert alert-info" id="mode-desc">
+        <b>代理服务器模式：</b>通过本地 Node.js 服务器获取寿司郎实时排队数据，需先执行 <code>node server.js</code>
+      </div>
+
+      <div class="form-row" style="align-items:flex-end;">
+        <button class="btn btn-primary" id="fetch-btn" onclick="startTracking()">
+          <span id="fetch-spinner" class="spinner hidden"></span>
+          <span id="fetch-label">开始追踪</span>
+        </button>
+        <div class="refresh-bar">
+          <label class="toggle">
+            <input type="checkbox" id="auto-refresh" checked onchange="toggleAutoRefresh()">
+            <span class="toggle-slider"></span>
+          </label>
+          <span class="toggle-label">每分钟自动刷新</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Real-time Status -->
+  <div class="card" id="status-card">
+    <div class="card-title" style="justify-content:space-between;">
+      <span>📊 实时排队状态</span>
+      <span id="store-display" style="font-size:13px;color:var(--gray-700);font-weight:600;text-transform:none;letter-spacing:0;"></span>
+    </div>
+
+    <div class="status-grid" id="status-grid">
+      <div class="stat-box highlight">
+        <div class="stat-value" id="stat-waiting">--</div>
+        <div class="stat-label">等候组数</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value blue" id="stat-current">--</div>
+        <div class="stat-label">当前叫号</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value green" id="stat-latest">--</div>
+        <div class="stat-label">最新取号</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value orange" id="stat-wait-min">--</div>
+        <div class="stat-label">预计等候（分钟）</div>
+      </div>
+    </div>
+
+    <div id="wait-badge-container"></div>
+    <div class="data-source-info" id="data-source-info" style="display:none;"></div>
+  </div>
+
+  <!-- Smart Recommendation -->
+  <div class="card">
+    <div class="card-title">⏰ 智能取号推荐</div>
+    <p style="font-size:13px;color:var(--gray-500);margin-bottom:12px;">
+      输入你想吃饭的时间，系统根据实时数据和历史排队趋势，告诉你几点应该去取号。
+    </p>
+    <div class="rec-form">
+      <div class="form-group" style="min-width:140px;max-width:180px;">
+        <label for="desired-time">我想几点吃饭</label>
+        <input type="time" id="desired-time" value="12:00">
+      </div>
+      <div class="form-group" style="min-width:120px;max-width:160px;">
+        <label for="party-size">用餐人数</label>
+        <select id="party-size">
+          <option value="1">1人</option>
+          <option value="2" selected>2人</option>
+          <option value="3">3人</option>
+          <option value="4">4人</option>
+          <option value="5">5人以上</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" onclick="calculateRecommendation()">计算推荐时间</button>
+    </div>
+
+    <div class="rec-result" id="rec-result">
+      <div class="rec-headline" id="rec-headline"></div>
+      <div class="rec-detail" id="rec-detail"></div>
+      <div class="rec-timeline" id="rec-timeline"></div>
+    </div>
+  </div>
+
+  <!-- Trend Chart -->
+  <div class="card">
+    <div class="card-title" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <span>📈 今日排队趋势</span>
+      <div style="display:flex;gap:6px;">
+        <button class="mode-btn active" id="chart-tab-today" onclick="switchChart('today')">今日</button>
+        <button class="mode-btn" id="chart-tab-week" onclick="switchChart('week')">本周同时段</button>
+        <button class="mode-btn" id="chart-tab-hourly" onclick="switchChart('hourly')">时段均值</button>
+      </div>
+    </div>
+    <div class="chart-container">
+      <canvas id="trend-chart"></canvas>
+    </div>
+    <p style="font-size:12px;color:var(--gray-400);margin-top:8px;">
+      数据每分钟自动记录。历史越多，推荐越准。
+    </p>
+  </div>
+
+  <!-- History Log -->
+  <div class="card">
+    <div class="card-title" style="justify-content:space-between;">
+      <span>🗓 历史记录</span>
+      <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px;" onclick="clearHistory()">清除历史</button>
+    </div>
+    <div class="history-list" id="history-list">
+      <table>
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>等候组</th>
+            <th>叫号</th>
+            <th>最新号</th>
+            <th>预计等候</th>
+          </tr>
+        </thead>
+        <tbody id="history-tbody">
+          <tr><td colspan="5" style="text-align:center;color:var(--gray-400);padding:20px;">暂无记录</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

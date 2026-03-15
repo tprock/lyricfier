@@ -1,0 +1,16 @@
+{
+  "name": "sushiro-queue-tracker",
+  "version": "1.0.0",
+  "description": "寿司郎实时排队追踪器 - Real-time Sushiro queue tracker with smart recommendations",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["sushiro", "queue", "tracker", "寿司郎"],
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "dependencies": {}
+}
